@@ -1,0 +1,12 @@
+# Build outputs
+bin/
+obj/
+*.o
+*.exe
+
+# Code::Blocks per-user files
+*.layout
+*.depend
+
+# Generated documents
+*.pdf
