@@ -105,3 +105,38 @@ queue clearQueue(queue q)
         q = dequeue(q);
     return q;
 }
+
+/* Returns a copy of the last download without removing it. */
+Download backQueue(queue q)
+{
+    queue last;
+    if (isEmptyQueue(q)) {
+        printf("Error: the queue is empty\n");
+        exit(1);
+    }
+    last = q;
+    while (last->next != NULL)  // walk to the tail
+        last = last->next;
+    return last->value;
+}
+
+/* Removes (and frees) the last node. Returns the head of the queue
+   (NULL if it held a single element). */
+queue removeLast(queue q)
+{
+    queue prev;
+    if (isEmptyQueue(q)) {
+        printf("Error: the queue is empty\n");
+        exit(1);
+    }
+    if (q->next == NULL) {      // single element
+        free(q);
+        return NULL;
+    }
+    prev = q;
+    while (prev->next->next != NULL)  // stop on the second-to-last node
+        prev = prev->next;
+    free(prev->next);
+    prev->next = NULL;
+    return q;
+}
