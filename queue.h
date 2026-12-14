@@ -21,5 +21,7 @@ void  displayQueue(queue q);   // walk with a pointer, do NOT dequeue
 int   queueSize(queue q);
 int   totalSizeMB(queue q);    // total volume of pending downloads
 queue clearQueue(queue q);     // dequeues everything, returns NULL
+Download backQueue(queue q);   // last download, without removing it
+queue removeLast(queue q);     // removes (and frees) the last download
 
 #endif // QUEUE_H_INCLUDED

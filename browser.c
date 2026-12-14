@@ -151,15 +151,39 @@ void displayState(Browser *b)
     else
         printf("(none)\n");
 
-    printf("Back stack (top -> bottom):\n");
+    printf("Back stack (%d page(s), top -> bottom):\n", stackSize(b->backStack));
     displayStack(b->backStack);
 
-    printf("Forward stack (top -> bottom):\n");
+    printf("Forward stack (%d page(s), top -> bottom):\n", stackSize(b->forwardStack));
     displayStack(b->forwardStack);
 
-    printf("Download queue (first -> last):\n");
+    printf("Download queue (%d pending, %d MB total, first -> last):\n",
+           queueSize(b->downloadQueue), totalSizeMB(b->downloadQueue));
     displayQueue(b->downloadQueue);
     printf("-------------------------\n");
+}
+
+/* 7. Extra: empties both stacks; the current page stays displayed. */
+void clearHistory(Browser *b)
+{
+    b->backStack    = clearStack(b->backStack);
+    b->forwardStack = clearStack(b->forwardStack);
+    printf("History cleared.\n");
+}
+
+/* 8. Extra: removes the last requested download (tail of the queue). */
+void cancelLastDownload(Browser *b)
+{
+    Download d;
+    if (isEmptyQueue(b->downloadQueue)) {
+        printf("No pending download.\n");
+        return;
+    }
+    d = backQueue(b->downloadQueue);
+    b->downloadQueue = removeLast(b->downloadQueue);
+
+    printf("Download cancelled: ");
+    displayDownload(d);
 }
 
 /* ---------- menu loop ---------- */
@@ -181,6 +205,8 @@ void simulateBrowser(void)
         printf("4. Request a download\n");
         printf("5. Process the next download\n");
         printf("6. Display browser state\n");
+        printf("7. Clear history (extra)\n");
+        printf("8. Cancel last download (extra)\n");
         printf("0. Quit\n");
 
         choice = readInt("> ", 0);
@@ -211,6 +237,12 @@ void simulateBrowser(void)
             break;
         case 6:
             displayState(&b);
+            break;
+        case 7:
+            clearHistory(&b);
+            break;
+        case 8:
+            cancelLastDownload(&b);
             break;
         case 0:
             printf("Goodbye.\n");

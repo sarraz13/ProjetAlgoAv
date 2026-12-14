@@ -25,6 +25,10 @@ void requestDownload(Browser *b, Download d);
 void processDownload(Browser *b);
 void displayState(Browser *b);
 
+/* extra menu actions */
+void clearHistory(Browser *b);
+void cancelLastDownload(Browser *b);
+
 /* menu loop */
 void simulateBrowser(void);
 
