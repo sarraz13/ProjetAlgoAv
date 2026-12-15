@@ -1,0 +1,291 @@
+% Rapport du projet 3 : mini navigateur web en C.
+% Compiler avec XeLaTeX ou LuaLaTeX (police Instrument Sans dans ./fonts) :
+%   xelatex rapport.tex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{needspace}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+% Instrument Sans, avec un léger espacement des lettres
+\setmainfont{InstrumentSans}[
+  Path = fonts/,
+  Extension = .ttf,
+  UprightFont = *-Regular,
+  BoldFont = *-SemiBold,
+  ItalicFont = *-Italic,
+  BoldItalicFont = *-SemiBoldItalic,
+  LetterSpace = 3.0,
+  WordSpace = 1.15
+]
+\linespread{1.25}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\definecolor{bleu}{HTML}{2E4588}
+\definecolor{marine}{HTML}{0D1F52}
+\definecolor{fond}{HTML}{F1F4FB}
+\definecolor{gris}{HTML}{7C879F}
+
+\lstset{
+  basicstyle = \ttfamily\small,
+  keywordstyle = \color{bleu}\bfseries,
+  commentstyle = \color{gris}\itshape,
+  backgroundcolor = \color{fond},
+  frame = none,
+  xleftmargin = 1em, framexleftmargin = 1em,
+  aboveskip = 0.8em, belowskip = 0.8em,
+  columns = fullflexible, keepspaces = true,
+  language = C,
+  morekeywords = {stack, queue, Page, Download, Browser},
+}
+
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{marine}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{bleu}}{\thesubsection}{0.6em}{}
+
+\begin{document}
+
+% ---------- page de titre ----------
+\begin{titlepage}
+  \includegraphics[width=6cm]{logo_dauphine.pdf}\par
+  \vspace*{3cm}
+  {\color{bleu}\large Algorithmique avancée — Projet 3}\par\vspace{1em}
+  {\color{marine}\Huge\bfseries Mini navigateur web en C\par}
+  \vspace{0.8em}
+  {\Large Historique avec deux piles, téléchargements avec une file\par}
+  \vfill
+  \begin{tabular}{@{}l l@{}}
+    Réalisé par & Sarra Zekri, Mohamed Hachicha \\
+    Enseignante & Mme Asma Ben Hassouna Brahmi \\
+    Formation   & M1 AIDA — Université Dauphine Tunis \\
+  \end{tabular}
+\end{titlepage}
+
+% ---------- 1 ----------
+\section{Objectif}
+
+Le programme simule un navigateur web en mode console. Il gère :
+\begin{itemize}
+  \item la navigation \textbf{Back / Forward}, avec deux piles (\texttt{backStack}, \texttt{forwardStack}) et une page courante gardée à part (\texttt{currentPage}) ;
+  \item les \textbf{téléchargements}, avec une file (\texttt{downloadQueue}).
+\end{itemize}
+
+Le retour arrière ramène la dernière page quittée : c'est un comportement LIFO, donc une pile.
+Les téléchargements sont traités dans l'ordre de leur demande : c'est un comportement FIFO, donc une file.
+
+% ---------- 2 ----------
+\section{Organisation du code}
+
+\begin{center}
+\begin{tabular}{>{\ttfamily}l >{\raggedright\arraybackslash}p{9.5cm}}
+\toprule
+\textrm{\textbf{Fichier}} & \textbf{Rôle} \\
+\midrule
+types.h / types.c     & Structures \texttt{Page} et \texttt{Download}, fonctions d'affichage \\
+stack.h / stack.c     & Pile de \texttt{Page} (liste chaînée) \\
+queue.h / queue.c     & File de \texttt{Download} (liste chaînée) \\
+browser.h / browser.c & État du navigateur, actions du menu, \texttt{simulateBrowser()} \\
+main.c                & Appelle \texttt{simulateBrowser()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tout l'état du navigateur est regroupé dans une seule structure, passée aux fonctions par pointeur. Le programme n'utilise aucune variable globale.
+
+\begin{lstlisting}
+typedef struct Browser {
+    Page  currentPage;      // page affichée
+    int   hasCurrent;       // 0 avant la première visite
+    stack backStack;        // pages précédentes
+    stack forwardStack;     // pages suivantes (après un Back)
+    queue downloadQueue;    // téléchargements en attente
+    int   nextPageId;
+    int   nextDownloadId;
+} Browser;
+\end{lstlisting}
+
+% ---------- 3 ----------
+\section{Structures de données}
+
+\subsection{Les données}
+\begin{lstlisting}
+typedef struct Page     { int id; char url[100]; char title[50]; } Page;
+typedef struct Download { int id; char fileName[50]; int sizeMB; } Download;
+\end{lstlisting}
+
+\subsection{La pile}
+La pile est une liste chaînée. Le pointeur \texttt{stack} désigne le sommet ; une pile vide vaut \texttt{NULL}.
+\begin{lstlisting}
+typedef struct StackNode { Page value; struct StackNode *next; } StackNode;
+typedef StackNode *stack;
+\end{lstlisting}
+
+\begin{itemize}
+  \item \texttt{push} alloue un nœud qui pointe vers l'ancien sommet et devient le nouveau sommet.
+  \item \texttt{pop} avance le sommet d'un nœud, puis libère l'ancien avec \texttt{free}.
+  \item \texttt{topStack} lit le sommet sans le retirer.
+\end{itemize}
+
+\subsection{La file}
+La file est aussi une liste chaînée. Le pointeur \texttt{queue} désigne la tête : on retire en tête, on ajoute en fin.
+\begin{lstlisting}
+typedef struct QueueNode { Download value; struct QueueNode *next; } QueueNode;
+typedef QueueNode *queue;
+\end{lstlisting}
+
+\begin{itemize}
+  \item \texttt{enqueue} parcourt la liste jusqu'au dernier nœud, puis y accroche le nouveau.
+  \item \texttt{dequeue} avance la tête d'un nœud et libère l'ancien.
+  \item \texttt{frontQueue} lit la tête sans la retirer.
+\end{itemize}
+
+\subsection{Complexité}
+
+\begin{center}
+\begin{tabular}{>{\ttfamily}l c @{\hspace{2.5em}} >{\ttfamily}l c}
+\toprule
+\multicolumn{2}{c}{\textbf{Pile}} & \multicolumn{2}{c}{\textbf{File}} \\
+\midrule
+createStack  & $O(1)$ & createQueue  & $O(1)$ \\
+isEmptyStack & $O(1)$ & isEmptyQueue & $O(1)$ \\
+push         & $O(1)$ & enqueue      & $O(n)$ \\
+pop          & $O(1)$ & dequeue      & $O(1)$ \\
+topStack     & $O(1)$ & frontQueue   & $O(1)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{enqueue} est en $O(n)$ car seule la tête est connue. Un pointeur sur la fin de la file le rendrait $O(1)$. La mémoire occupée est en $O(n)$ : un nœud par page ou par téléchargement.
+
+% ---------- 4 ----------
+\needspace{10\baselineskip}
+\section{Fonctionnement du navigateur}
+
+\subsection{Le menu}
+\texttt{simulateBrowser()} affiche le menu en boucle et appelle l'action choisie.
+
+\begin{center}
+\begin{tabular}{c l c}
+\toprule
+\textbf{Option} & \textbf{Action} & \textbf{Coût} \\
+\midrule
+1 & Visiter une nouvelle page            & $O(k)$ \\
+2 & Revenir à la page précédente (Back)  & $O(1)$ \\
+3 & Aller à la page suivante (Forward)   & $O(1)$ \\
+4 & Demander un téléchargement           & $O(n)$ \\
+5 & Traiter le téléchargement suivant    & $O(1)$ \\
+6 & Afficher l'état du navigateur        & $O(b + f + n)$ \\
+7 & Vider l'historique (ajout)           & $O(b + f)$ \\
+8 & Annuler le dernier téléchargement (ajout) & $O(n)$ \\
+0 & Quitter                              & $O(b + f + n)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+{\small $b$, $f$ : nombre de pages dans \texttt{backStack} et \texttt{forwardStack} ; $k = f$ ; $n$ : nombre de téléchargements.}
+
+\subsection{Visiter une page}
+La page courante est empilée sur \texttt{backStack}, la nouvelle page devient la page courante, puis \texttt{forwardStack} est vidée : après une nouvelle visite, on ne peut plus avancer.
+\begin{lstlisting}
+void visitPage(Browser *b, Page p)
+{
+    if (b->hasCurrent)
+        b->backStack = push(b->backStack, b->currentPage);
+    b->currentPage = p;
+    b->hasCurrent = 1;
+    b->forwardStack = clearStack(b->forwardStack);
+}
+\end{lstlisting}
+
+\needspace{13\baselineskip}
+\subsection{Back et Forward}
+\texttt{goBack} empile la page courante sur \texttt{forwardStack}, puis le sommet de \texttt{backStack} devient la page courante et il est dépilé. \texttt{goForward} fait exactement l'inverse.
+\begin{lstlisting}
+void goBack(Browser *b)
+{
+    if (isEmptyStack(b->backStack)) {
+        printf("No previous page.\n");
+        return;
+    }
+    b->forwardStack = push(b->forwardStack, b->currentPage);
+    b->currentPage  = topStack(b->backStack);
+    b->backStack    = pop(b->backStack);
+}
+\end{lstlisting}
+
+\needspace{13\baselineskip}
+\subsection{Téléchargements}
+Une demande ajoute le fichier en fin de file. Le traitement lit la tête, la retire, puis l'affiche comme terminée : le premier demandé est le premier traité.
+\begin{lstlisting}
+void processDownload(Browser *b)
+{
+    Download d;
+    if (isEmptyQueue(b->downloadQueue)) {
+        printf("No pending download.\n");
+        return;
+    }
+    d = frontQueue(b->downloadQueue);
+    b->downloadQueue = dequeue(b->downloadQueue);
+}
+\end{lstlisting}
+
+\subsection{Fonctions ajoutées}
+\begin{itemize}
+  \item \textbf{Vider l'historique} (\texttt{clearHistory}) : vide et libère les deux piles ; la page courante reste affichée.
+  \item \textbf{Annuler le dernier téléchargement} (\texttt{cancelLastDownload}) : retire la fin de la file, à l'aide de \texttt{backQueue} et \texttt{removeLast} ajoutées dans \texttt{queue.c}.
+  \item \textbf{Compteurs} : l'option 6 affiche le nombre de pages de chaque pile, ainsi que le nombre et la taille totale (en Mo) des téléchargements en attente.
+\end{itemize}
+
+% ---------- 5 ----------
+\section{Robustesse et mémoire}
+
+\begin{itemize}
+  \item Chaque action vérifie d'abord si la structure est vide et affiche alors le message demandé par le sujet : \texttt{No previous page.}, \texttt{No next page.}, \texttt{No pending download.}
+  \item Les saisies sont contrôlées : \texttt{readInt} n'accepte qu'un entier seul, au moins égal au minimum ; \texttt{readText} refuse une chaîne vide. Une valeur invalide est redemandée.
+  \item Chaque nœud est alloué avec \texttt{malloc} et libéré avec \texttt{free}. En quittant, \texttt{freeBrowser} vide les deux piles et la file.
+\end{itemize}
+
+% ---------- 6 ----------
+\section{Compilation et exécution}
+
+Avec Code::Blocks, ouvrir \texttt{ProjetAlgoAV.cbp} puis lancer \emph{Build and run} (F9). En ligne de commande :
+\begin{lstlisting}[language={}]
+gcc -Wall -Wextra -o browser main.c browser.c stack.c queue.c types.c
+./browser
+\end{lstlisting}
+La compilation avec \texttt{-Wall -Wextra} ne produit aucun avertissement.
+
+% ---------- 7 ----------
+\section{Cas de test}
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{9.2cm}}
+\toprule
+\textbf{Scénario} & \textbf{Résultat obtenu} \\
+\midrule
+3 visites, 2 Back, 1 Forward & Accueil dans \texttt{backStack}, Cours affichée, Contact dans \texttt{forwardStack} \\
+Nouvelle visite après un Back & \texttt{forwardStack} vidée : la page quittée n'est plus accessible \\
+Back, Forward et traitement au démarrage & Messages clairs, aucun plantage \\
+3 téléchargements (797 Mo), traiter, annuler le dernier & Premier demandé traité en premier ; il reste 1 fichier, 85 Mo \\
+Vider l'historique & Les deux piles sont vides, la page courante reste \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------- 8 ----------
+\needspace{8\baselineskip}
+\section{Conclusion}
+
+La navigation repose sur deux piles et les téléchargements sur une file, toutes implémentées par des listes chaînées.
+Toutes les fonctionnalités demandées par le sujet sont réalisées, la mémoire est entièrement libérée, et les cas de test donnent les résultats attendus.
+Une amélioration possible serait d'ajouter un pointeur sur la fin de la file, pour que \texttt{enqueue} passe de $O(n)$ à $O(1)$.
+
+\end{document}
