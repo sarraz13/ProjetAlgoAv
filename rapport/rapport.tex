@@ -11,19 +11,28 @@
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{needspace}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
 \usepackage{array}
 \usepackage[hidelinks]{hyperref}
 
-% Instrument Sans, avec un léger espacement des lettres
-\setmainfont{InstrumentSans}[
+% Texte : XCharter, un serif très lisible ; titres : Instrument Sans
+\setmainfont{XCharter}[
+  Extension = .otf,
+  UprightFont = *-Roman,
+  BoldFont = *-Bold,
+  ItalicFont = *-Italic,
+  BoldItalicFont = *-BoldItalic,
+  LetterSpace = 1.2
+]
+\newfontfamily\titlefont{InstrumentSans}[
   Path = fonts/,
   Extension = .ttf,
   UprightFont = *-Regular,
   BoldFont = *-SemiBold,
   ItalicFont = *-Italic,
   BoldItalicFont = *-SemiBoldItalic,
-  LetterSpace = 3.0,
-  WordSpace = 1.15
+  LetterSpace = 3.0
 ]
 \linespread{1.25}
 \setlength{\parindent}{0pt}
@@ -48,13 +57,14 @@
 }
 
 \usepackage{titlesec}
-\titleformat{\section}{\Large\bfseries\color{marine}}{\thesection.}{0.6em}{}
-\titleformat{\subsection}{\large\bfseries\color{bleu}}{\thesubsection}{0.6em}{}
+\titleformat{\section}{\titlefont\Large\bfseries\color{marine}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\titlefont\large\bfseries\color{bleu}}{\thesubsection}{0.6em}{}
 
 \begin{document}
 
 % ---------- page de titre ----------
 \begin{titlepage}
+  \titlefont
   \includegraphics[width=6cm]{logo_dauphine.pdf}\par
   \vspace*{3cm}
   {\color{bleu}\large Algorithmique avancée — Projet 3}\par\vspace{1em}
@@ -134,6 +144,28 @@ typedef StackNode *stack;
   \item \texttt{topStack} lit le sommet sans le retirer.
 \end{itemize}
 
+\needspace{14\baselineskip}
+\begin{lstlisting}
+stack push(stack s, Page x)
+{
+    stack node = (stack)malloc(sizeof(StackNode));
+    if (node == NULL) { printf("Allocation error\n"); exit(1); }
+    node->value = x;
+    node->next = s;          // le nouveau noeud pointe vers l'ancien sommet
+    return node;
+}
+
+stack pop(stack s)
+{
+    stack removed;
+    if (isEmptyStack(s)) { printf("Error: the stack is empty\n"); exit(1); }
+    removed = s;
+    s = s->next;             // le sommet descend d'un cran
+    free(removed);
+    return s;
+}
+\end{lstlisting}
+
 \subsection{La file}
 La file est aussi une liste chaînée. Le pointeur \texttt{queue} désigne la tête : on retire en tête, on ajoute en fin.
 \begin{lstlisting}
@@ -146,6 +178,60 @@ typedef QueueNode *queue;
   \item \texttt{dequeue} avance la tête d'un nœud et libère l'ancien.
   \item \texttt{frontQueue} lit la tête sans la retirer.
 \end{itemize}
+
+\needspace{20\baselineskip}
+\begin{lstlisting}
+queue enqueue(queue q, Download x)
+{
+    queue node, last;
+    node = (queue)malloc(sizeof(QueueNode));
+    if (node == NULL) { printf("Allocation error\n"); exit(1); }
+    node->value = x;
+    node->next = NULL;
+    if (isEmptyQueue(q))
+        return node;            // le nouveau noeud est le seul element
+    last = q;
+    while (last->next != NULL)  // parcours jusqu'a la fin
+        last = last->next;
+    last->next = node;
+    return q;
+}
+
+queue dequeue(queue q)
+{
+    queue removed;
+    if (isEmptyQueue(q)) { printf("Error: the queue is empty\n"); exit(1); }
+    removed = q;
+    q = q->next;                // la tete avance d'un noeud
+    free(removed);
+    return q;
+}
+\end{lstlisting}
+
+\needspace{16\baselineskip}
+\subsection{Schéma}
+La page courante est gardée à part, entre les deux piles. Pendant un Back, le sommet de \texttt{backStack} devient la page courante et l'ancienne page courante est empilée sur \texttt{forwardStack} ; Forward fait l'inverse.
+
+\begin{center}
+\begin{tikzpicture}[font=\titlefont\small, box/.style={draw=marine, rounded corners=3pt, minimum width=2.6cm, minimum height=0.75cm},
+  lab/.style={font=\titlefont\small\bfseries, text=marine}, arr/.style={-latex, thick, bleu}]
+  \node[box] (b1) {Cours};  \node[box, below=2pt of b1] (b2) {Accueil};
+  \node[lab, above=4pt of b1] {backStack};
+  \node[box, fill=marine, text=white, right=1.6cm of b1, yshift=-0.4cm, minimum height=1cm] (c) {Contact};
+  \node[lab, above=4pt of c] {page courante};
+  \node[box, right=1.6cm of c, yshift=0.4cm] (f1) {\color{gris}vide};
+  \node[lab, above=4pt of f1] {forwardStack};
+  \draw[arr] (b1.east) -- node[above, font=\titlefont\scriptsize]{Back} (c.west |- b1.east);
+  \draw[arr] (c.east |- f1.east) -- node[above, font=\titlefont\scriptsize]{Back} (f1.west);
+  % file
+  \node[box, below=1.6cm of b2, xshift=0.6cm] (q1) {cours\_algo.pdf};
+  \node[box, right=4pt of q1] (q2) {tp\_piles.zip};
+  \node[box, right=4pt of q2] (q3) {video\_cours.mp4};
+  \node[lab, above=4pt of q2] {downloadQueue};
+  \node[below=3pt of q1, font=\titlefont\scriptsize, text=bleu] {tête : dequeue};
+  \node[below=3pt of q3, font=\titlefont\scriptsize, text=bleu] {fin : enqueue};
+\end{tikzpicture}
+\end{center}
 
 \subsection{Complexité}
 
@@ -279,6 +365,23 @@ Vider l'historique & Les deux piles sont vides, la page courante reste \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\needspace{16\baselineskip}
+\subsection*{Exemple d'exécution}
+Après trois visites (Accueil, Cours, Contact), deux Back, un Forward et deux demandes de téléchargement, l'option 6 affiche :
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\small]
+----- Browser state -----
+Current page:
+  [2] Cours (https://exemple.tn/cours)
+Back stack (1 page(s), top -> bottom):
+  [1] Accueil (https://exemple.tn)
+Forward stack (1 page(s), top -> bottom):
+  [3] Contact (https://exemple.tn/contact)
+Download queue (2 pending, 97 MB total, first -> last):
+  [1] cours_algo.pdf - 12 MB
+  [2] tp_piles.zip - 85 MB
+-------------------------
+\end{lstlisting}
 
 % ---------- 8 ----------
 \needspace{8\baselineskip}
